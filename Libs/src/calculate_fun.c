@@ -98,8 +98,8 @@ mold_rs.rst_ct = 300;
 
 float cal_speed(Analog *adc,BASE_TIME base){
            ADS1115_ReadADC(adc); 
-//                adc->Tick_pre = adc->Tick; 
-//                adc->Tick = time.t;   
+                adc->Tick_pre = adc->Tick; 
+                adc->Tick = time.t;   
     int time_interval = sqrt(adc->Tick - adc->Tick_pre);
    // printf("Time_Interval=%d\n",time_interval);
     adc->prespeed = adc->speed;    

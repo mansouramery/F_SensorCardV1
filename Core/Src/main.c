@@ -54,6 +54,9 @@ const float offset_4_0 = -3.003;
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 int test = 0;
+uint16_t injectSeqNumber = 0;
+uint16_t moldSeqNumber = 0;
+uint16_t MAX_seqNumber = 65534;
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -87,7 +90,13 @@ Queue Qpressure = {0};
 Queue QrulerSpeed = {0};
 Queue QrulerMinPos = {0};
 Queue QrulerMaxPos = {0};
-uint8_t dataStream[8]={0};
+uint8_t dataStreamInjct[8]={0};
+uint8_t dataStreamClamp[8]={0};
+extern volatile bool clampCapture;
+extern volatile bool injectCapture;
+
+extern volatile CAN_Message CAN_Buffer[CAN_BUFFER_SIZE];
+extern volatile uint8_t CAN_WriteIndex;
 //Queue Qpressure2 = {0}; //speed -> pressure2
 
 /* USER CODE END 0 */
@@ -150,12 +159,16 @@ int main(void)
 //    strcpy(Qpressure.List[1],"-0");
 //    strcpy(Qpressure.List[0],"-0");
 //    strcpy(Qpressure.List[1],"-0");
-  int streamValue1 = 0,streamValue2 = 0;
+  int streamValueInject1 = 0,streamValueInject2 = 0;
+  int streamValueClamp1 = 0,streamValueClamp2 = 0;  
   uint32_t t1 = 0;
   uint32_t t2 = 0;
+  uint32_t t1_diff = 0;
+  uint32_t t2_diff = 0;  
+  uint32_t t11 = 0;
+  uint32_t t22 = 0;  
   while (1)
   { 
-      t1 = HAL_GetTick();
 //      CAN_Pub(NodePub_SensorCard1_ACK,"CARD1",5);
  /*
       ADS1115_ReadADC(&pressure1[inject]); 
@@ -173,40 +186,68 @@ int main(void)
       
 ////..........................................................................
       
- cycle_sync = false;  
-Send_permite = false;      
-if(cycle_sync == false){
-    //tik = HAL_GetTick();
-    if(cal_speed(&inject_rs,BASE_500us) < 0 ){        
+// cycle_sync = false;  
+    Send_permite = false;  
+    CAN_Sub_MNG(CAN_Buffer, CAN_WriteIndex); 
+//    if(cal_speed(&inject_rs,BASE_500us) < 0 ){ 
+      cal_speed(&inject_rs,BASE_500us);
+      if(injectCapture == true){
+      
+      streamValueInject1 = 0;        
       ADS1115_ReadADC(&pressure1[inject]); 
       ADS1115_ReadADC(&pressure2[inject]);
       ADS1115_ReadADC(&inject_rp); 
-      streamValue1 = pressure1[inject].i_value + pressure2[inject].i_value;
-      streamValue2 = inject_rp.i_value;
-      dataStream[0] = 'I';
-      dataStream[1] = (streamValue1>>8)&0xFF; 
-      dataStream[2] = streamValue1&0xFF;
-      dataStream[3] = (streamValue2>>8)&0xFF; 
-      dataStream[4] = streamValue2&0xFF;
-      CAN_Pub(NodePub_SensorCard1_ACK,dataStream,5);         
-    } else{   
-//    if(cal_speed(&mold_rs,BASE_500us) < 1){        
+//      streamValue1 = pressure1[inject].i_value + pressure2[inject].i_value;
+      streamValueInject1 = round(1000*(pressure1[inject].f_value +pressure2[inject].f_value));
+      streamValueInject2 = round(1000*(inject_rp.f_value));   
+      t11 = HAL_GetTick();
+      t1_diff = t11 -t1;
+      t1 = t11;        
+      dataStreamInjct[0] = 'I';
+      dataStreamInjct[1] = (streamValueInject1>>8)&0xFF; 
+      dataStreamInjct[2] = streamValueInject1&0xFF;
+      dataStreamInjct[3] = (streamValueInject2>>8)&0xFF;
+      dataStreamInjct[4] = streamValueInject2&0xFF;
+      dataStreamInjct[5] = (t1_diff)&0xFF;
+      dataStreamInjct[6] = (injectSeqNumber>>8)&0xFF;
+      dataStreamInjct[7] = (injectSeqNumber)&0xFF;  
+      injectSeqNumber = (injectSeqNumber + 1) % MAX_seqNumber;  
+//      printf("injetP=%f\n",pressure1[inject].f_value +pressure2[inject].f_value );    
+      printf("injetP=%d\n",streamValueInject1 );         
+      CAN_Pub(NodePub_SensorCard1_ACK,dataStreamInjct,8);         
+          }
+      cal_speed(&mold_rs,BASE_500us);      
+      if(clampCapture == true){
+      streamValueClamp1 = 0;        
+//    if(cal_speed(&mold_rs,BASE_500us) < 1){             
       ADS1115_ReadADC(&pressure1[mold]); 
       ADS1115_ReadADC(&pressure2[mold]);
       ADS1115_ReadADC(&mold_rp); 
-      streamValue1 = pressure1[mold].i_value + pressure2[mold].i_value;
-      streamValue2 = mold_rp.i_value;
-      dataStream[0] = 'M';
-      dataStream[1] = (streamValue1>>8)&0xFF; 
-      dataStream[2] = streamValue1&0xFF;
-      dataStream[3] = (streamValue2>>8)&0xFF; 
-      dataStream[4] = streamValue2&0xFF;
-      CAN_Pub(NodePub_SensorCard1_ACK,dataStream,5);        
-    }
-    HAL_GPIO_TogglePin(LED4_GPIO_Port,LED4_Pin);    
-}else{
+//      streamValue1 = pressure1[mold].i_value + pressure2[mold].i_value;
+      streamValueClamp1 = round(1000*(pressure1[mold].f_value +pressure2[mold].f_value));        
+      streamValueClamp2 =round(1000*( mold_rp.f_value));
+      t22 = HAL_GetTick();
+      t2_diff = t22 -t2;
+      t2 = t22;         
+      dataStreamClamp[0] = 'M';
+      dataStreamClamp[1] = (streamValueClamp1>>8)&0xFF; 
+      dataStreamClamp[2] = streamValueClamp1&0xFF;
+      dataStreamClamp[3] = (streamValueClamp2>>8)&0xFF; 
+      dataStreamClamp[4] = streamValueClamp2&0xFF;
+      dataStreamClamp[5] = (t2_diff)&0xFF;
+      dataStreamClamp[6] = (moldSeqNumber>>8)&0xFF;
+      dataStreamClamp[7] = (moldSeqNumber)&0xFF; 
+      moldSeqNumber = (moldSeqNumber + 1) % MAX_seqNumber;  
+//      printf("moldSeqNumber=%d,time =%d\n",moldSeqNumber,t2_diff); 
+      printf("moldSeqP=%d\n",streamValueClamp1);         
+      CAN_Pub(NodePub_SensorCard1_ACK,dataStreamClamp,8);  
+  }      
+       
+ if(cycle_sync == true){
     HAL_GPIO_TogglePin(LED1_GPIO_Port,LED1_Pin);
-    
+    injectSeqNumber = 0;
+    moldSeqNumber = 0;
+    printf("\n-----------------------kkk----------------------------------\n");
     analog_record(&pressure1[inject],"P1I",MAX_VAL); // Inject pressure(Ip)P1I
     analog_record(&pressure2[inject],"P2I",MAX_VAL);// Inject pressure2(Ip)P2I
     

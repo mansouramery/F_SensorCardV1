@@ -6,13 +6,12 @@ volatile uint8_t CAN_ReadIndex = 0;
 uint8_t IndexCounterLast = 0;
 
 void Critical_system_Control_handler(volatile CAN_Message *CAN_messages, uint8_t Index);
-void NodePub_SensorCard1_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index); 
-void NodePub_KeepAlive_handler(volatile CAN_Message *CAN_messages, uint8_t Index); 
+void NodePub_NodeSub_SensorCard3_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index); 
+void NodePub_NodeSub_SensorCard4_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index); 
 void NodePub_SensorCard1_MSG_handler(volatile CAN_Message *CAN_messages, uint8_t Index); 
 
-
-
-
+volatile bool clampCapture = false;
+volatile bool injectCapture = false;
 
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef * hcan) {
 
@@ -35,13 +34,16 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef * hcan) {
   CAN_Buffer[CAN_WriteIndex].data[7] = rxData[7];
   CAN_WriteIndex = (CAN_WriteIndex + 1) % CAN_BUFFER_SIZE;
 switch(rxHeader.StdId){
-    case NodePub_Main_ACK:
-         cycle_sync = true; 
-    break;
+//    case NodePub_Main_ACK:
+//         cycle_sync = true; 
+//    break;
     case NodePub_SensorCard1_MSG:
        cycle_sync = true; 
-    HAL_GPIO_TogglePin(LED3_GPIO_Port,LED3_Pin); 
+    HAL_GPIO_TogglePin(LED2_GPIO_Port,LED2_Pin); 
     break;
+    default:
+        
+    break;    
         
 }  
 
@@ -54,13 +56,33 @@ void Critical_system_Control_handler(volatile CAN_Message *CAN_messages, uint8_t
     
 }
 
-void NodePub_SensorCard1_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index){
-    
+void NodePub_NodeSub_SensorCard3_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index){ // for mold close
+if( CAN_messages[Index].data[0] == '1'){
+    clampCapture = true;
+    HAL_GPIO_WritePin(LED3_GPIO_Port,LED3_Pin,GPIO_PIN_SET);       
+}else if ( CAN_messages[Index].data[0] == '0'){
+    clampCapture = false;
+    HAL_GPIO_WritePin(LED3_GPIO_Port,LED3_Pin,GPIO_PIN_RESET);       
+}else{
+    clampCapture = false;
+    HAL_GPIO_WritePin(LED3_GPIO_Port,LED3_Pin,GPIO_PIN_RESET);    
+} 
+//HAL_GPIO_TogglePin(LED3_GPIO_Port,LED3_Pin);   
     
 }
 
-void NodePub_KeepAlive_handler(volatile CAN_Message *CAN_messages, uint8_t Index){
-    
+void NodePub_NodeSub_SensorCard4_ACK_handler(volatile CAN_Message *CAN_messages, uint8_t Index){ // for injection
+if( CAN_messages[Index].data[0] == '1'){
+    injectCapture = true;
+    HAL_GPIO_WritePin(LED4_GPIO_Port,LED4_Pin,GPIO_PIN_SET);
+}else if ( CAN_messages[Index].data[0] == '0'){
+    injectCapture = false;
+    HAL_GPIO_WritePin(LED4_GPIO_Port,LED4_Pin,GPIO_PIN_RESET);
+}else{
+    injectCapture = false;
+    HAL_GPIO_WritePin(LED4_GPIO_Port,LED4_Pin,GPIO_PIN_RESET);    
+}    
+//HAL_GPIO_TogglePin(LED4_GPIO_Port,LED4_Pin);   
 }
 
 void NodePub_SensorCard1_MSG_handler(volatile CAN_Message *CAN_messages, uint8_t Index){
@@ -74,18 +96,17 @@ switch (CAN_messages[Index].id){
     case Critical_system_Control:       
       Critical_system_Control_handler(CAN_messages,Index);
     break;
-    case NodePub_SensorCard1_ACK:
+    case NodeSub_SensorCard3_ACK:
       //NodeMainSub_RFID_MSG_handler(CAN_messages,Index);   
-      NodePub_SensorCard1_ACK_handler(CAN_messages,Index); 
-      cycle_sync = true;    
+      NodePub_NodeSub_SensorCard3_ACK_handler(CAN_messages,Index);  
         break;     
-    case NodePub_KeepAlive:
-      NodePub_KeepAlive_handler(CAN_messages,Index);        
+    case NodeSub_SensorCard4_ACK:
+      NodePub_NodeSub_SensorCard4_ACK_handler(CAN_messages,Index);        
         break;
     case NodePub_SensorCard1_MSG:
       NodePub_SensorCard1_MSG_handler(CAN_messages,Index);  
-    cycle_sync = true;
-HAL_GPIO_TogglePin(LED3_GPIO_Port,LED3_Pin);    
+//    cycle_sync = true;
+//HAL_GPIO_TogglePin(LED2_GPIO_Port,LED2_Pin);    
         break;
 
     default:
